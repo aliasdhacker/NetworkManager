@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(pip:*)",
+      "Bash(python -c:*)",
+      "Bash(python:*)",
+      "Bash(arp:*)",
+      "Bash(ipconfig:*)",
+      "Bash(dir:*)",
+      "Bash(curl:*)",
+      "Bash(pyinstaller:*)",
+      "Bash(timeout:*)"
+    ]
+  }
+}
