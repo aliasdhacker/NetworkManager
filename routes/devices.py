@@ -39,11 +39,15 @@ def list_devices():
                     'access_point', 'firewall', 'iot', 'phone', 'unknown']
     total_pages = max(1, (total + 49) // 50)
 
+    # Get IDs of newly discovered devices from the latest scan
+    new_device_ids = models.get_new_device_ids_from_latest_scan()
+
     return render_template('devices/list.html', devices=device_list, total=total,
                            page=page, total_pages=total_pages, search=search,
                            subnet_id=subnet_id, tag=tag, device_type=device_type,
                            subnets=all_subnets, tags=all_tags,
-                           device_types=device_types)
+                           device_types=device_types,
+                           new_device_ids=new_device_ids)
 
 
 @devices_bp.route('/new')

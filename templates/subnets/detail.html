@@ -92,23 +92,28 @@
     <div class="card-header d-flex justify-content-between align-items-center">
         <h5 class="mb-0">IP Address Map</h5>
         {% if has_scan_data %}
-        <small class="text-muted"><i class="bi bi-circle-fill text-success" style="font-size:0.5rem;"></i> = seen alive in last scan</small>
+        <small class="text-muted">
+            <i class="bi bi-circle-fill text-success" style="font-size:0.5rem;"></i> = alive in last scan
+            &nbsp;&middot;&nbsp;
+            <i class="bi bi-circle-fill text-warning" style="font-size:0.5rem;"></i> = newly discovered
+        </small>
         {% endif %}
     </div>
     <div class="card-body">
         <div class="ip-grid">
             {% for ip_info in ip_grid %}
-            <div class="ip-cell status-{{ ip_info.status }}{% if ip_info.last_seen %} scan-alive{% endif %}"
+            <div class="ip-cell status-{{ ip_info.status }}{% if ip_info.last_seen %} scan-alive{% endif %}{% if ip_info.is_new %} scan-new{% endif %}"
                  data-ip="{{ ip_info.ip }}"
                  data-status="{{ ip_info.status }}"
                  {% if ip_info.device_id %}data-device-id="{{ ip_info.device_id }}"{% endif %}
-                 title="{{ ip_info.ip }}{% if ip_info.device_hostname %} - {{ ip_info.device_hostname }}{% endif %} ({{ ip_info.status }}){% if ip_info.last_seen %} [ALIVE]{% endif %}"
+                 title="{{ ip_info.ip }}{% if ip_info.device_hostname %} - {{ ip_info.device_hostname }}{% endif %} ({{ ip_info.status }}){% if ip_info.is_new %} [NEW]{% elif ip_info.last_seen %} [ALIVE]{% endif %}"
                  {% if ip_info.status != 'free' %}
                  data-bs-toggle="popover"
                  data-bs-trigger="click"
                  data-bs-html="true"
                  data-bs-content="<strong>{{ ip_info.ip }}</strong><br>
                      Status: {{ ip_info.status }}<br>
+                     {% if ip_info.is_new %}<span class='text-warning fw-bold'>Newly discovered</span><br>{% endif %}
                      {% if ip_info.last_seen %}Scan: <span class='text-success'>alive</span> ({{ ip_info.response_ms or '?' }}ms)<br>{% endif %}
                      {% if ip_info.scan_mac %}MAC: {{ ip_info.scan_mac }}<br>{% endif %}
                      {% if ip_info.device_hostname %}Device: {{ ip_info.device_hostname }}<br>

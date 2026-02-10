@@ -63,6 +63,7 @@ def start_scan():
             for host in results:
                 # --- Match or create device ---
                 device_id = None
+                is_new_device = False
                 if host.mac:
                     device = conn.execute(
                         'SELECT id FROM devices WHERE mac_address = ? AND is_active = 1',
@@ -79,6 +80,7 @@ def start_scan():
                         (host.hostname, host.mac, host.manufacturer),
                     )
                     device_id = cursor.lastrowid
+                    is_new_device = True
 
                 # --- Create IP assignment if not already assigned ---
                 existing = conn.execute(
@@ -107,10 +109,12 @@ def start_scan():
                 conn.execute(
                     '''INSERT INTO scan_hosts
                        (scan_id, ip_address, mac_address, response_ms,
-                        hostname_resolved, manufacturer, matched_device_id)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)''',
+                        hostname_resolved, manufacturer, matched_device_id,
+                        is_new_device)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
                     (scan_id, host.ip, host.mac, host.response_ms,
-                     host.hostname, host.manufacturer, device_id),
+                     host.hostname, host.manufacturer, device_id,
+                     1 if is_new_device else 0),
                 )
 
             conn.execute(
@@ -149,12 +153,18 @@ def scan_status(scan_id):
     # Progress is now reported as percentage directly (scaled/100)
     progress = min(100, int(scanned / total * 100)) if total > 0 else 0
 
+    # Count newly discovered devices in this scan
+    new_devices = 0
+    if scan['status'] == 'completed':
+        new_devices = models.count_new_devices_in_scan(scan_id)
+
     return jsonify({
         'status': scan['status'],
         'progress_pct': progress,
         'hosts_scanned': scanned,
         'total_to_scan': total,
         'total_hosts_found': scan['total_hosts'],
+        'new_devices': new_devices,
         'error_message': scan['error_message'],
     })
 

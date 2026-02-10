@@ -4,7 +4,7 @@ import sys
 from flask import Flask
 
 from config import Config, BASE_DIR
-from db.database import close_db, init_db
+from db.database import close_db, init_db, migrate_db
 
 
 def _get_resource_path(relative):
@@ -29,12 +29,15 @@ def create_app(config_class=Config):
     # Ensure data directory exists
     os.makedirs(os.path.dirname(app.config['DATABASE_PATH']), exist_ok=True)
 
-    # Auto-initialize DB if it doesn't exist
+    # Auto-initialize DB if it doesn't exist, and run migrations
     db_path = app.config['DATABASE_PATH']
     if not os.path.exists(db_path):
         with app.app_context():
             init_db()
             print(f'Initialized database at {db_path}')
+    else:
+        with app.app_context():
+            migrate_db()
 
     # Register teardown
     app.teardown_appcontext(close_db)

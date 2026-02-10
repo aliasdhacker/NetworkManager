@@ -378,6 +378,35 @@ def get_latest_scan_hosts_for_subnet(subnet_id):
     ).fetchall()
 
 
+def count_new_devices_in_scan(scan_id):
+    """Count how many hosts in a scan were newly discovered devices."""
+    db = get_db()
+    row = db.execute(
+        'SELECT COUNT(*) FROM scan_hosts WHERE scan_id = ? AND is_new_device = 1',
+        (scan_id,),
+    ).fetchone()
+    return row[0] if row else 0
+
+
+def get_new_device_ids_from_latest_scan():
+    """Get device IDs that were newly discovered in the most recent scan."""
+    db = get_db()
+    latest_scan = db.execute(
+        '''SELECT id FROM scan_results
+           WHERE status = 'completed'
+           ORDER BY completed_at DESC LIMIT 1'''
+    ).fetchone()
+    if not latest_scan:
+        return set()
+    rows = db.execute(
+        '''SELECT matched_device_id FROM scan_hosts
+           WHERE scan_id = ? AND is_new_device = 1
+             AND matched_device_id IS NOT NULL''',
+        (latest_scan[0],),
+    ).fetchall()
+    return {row[0] for row in rows}
+
+
 # ---------------------------------------------------------------------------
 # Dashboard stats
 # ---------------------------------------------------------------------------
@@ -398,4 +427,18 @@ def get_dashboard_stats():
         'SELECT * FROM scan_results ORDER BY started_at DESC LIMIT 1'
     ).fetchone()
     stats['last_scan'] = dict(last_scan) if last_scan else None
+
+    # Count new devices from the last completed scan
+    stats['new_devices'] = 0
+    last_completed = db.execute(
+        '''SELECT id FROM scan_results
+           WHERE status = 'completed'
+           ORDER BY completed_at DESC LIMIT 1'''
+    ).fetchone()
+    if last_completed:
+        stats['new_devices'] = db.execute(
+            'SELECT COUNT(*) FROM scan_hosts WHERE scan_id = ? AND is_new_device = 1',
+            (last_completed[0],),
+        ).fetchone()[0]
+
     return stats

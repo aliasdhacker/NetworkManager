@@ -108,3 +108,53 @@
     padding: 0.2em 0.5em;
     border-radius: 0.25rem;
 }
+
+/* ===== New Device Highlighting ===== */
+
+/* IP grid: pulsing amber ring for newly discovered IPs */
+.ip-cell.scan-new {
+    box-shadow: inset 0 0 0 2px #ffb700;
+    animation: pulse-new 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse-new {
+    0%, 100% { box-shadow: inset 0 0 0 2px #ffb700; }
+    50%      { box-shadow: inset 0 0 0 2px #ffb700, 0 0 6px 1px rgba(255, 183, 0, 0.6); }
+}
+
+/* New device has priority over scan-alive when both present */
+.ip-cell.scan-new.scan-alive {
+    box-shadow: inset 0 0 0 2px #ffb700;
+    animation: pulse-new 1.5s ease-in-out infinite;
+}
+
+/* Device list: highlighted row for new devices */
+.new-device-row {
+    border-left: 3px solid #ffc107 !important;
+    background-color: rgba(255, 193, 7, 0.08) !important;
+}
+
+.new-device-row:hover {
+    background-color: rgba(255, 193, 7, 0.15) !important;
+}
+
+/* NEW badge with subtle animation */
+.new-device-badge {
+    animation: badge-glow 2s ease-in-out infinite;
+}
+
+@keyframes badge-glow {
+    0%, 100% { box-shadow: none; }
+    50%      { box-shadow: 0 0 6px rgba(255, 193, 7, 0.5); }
+}
+
+/* Dashboard alert for new devices */
+.new-device-alert {
+    border-left: 4px solid #ffc107;
+    background-color: rgba(255, 193, 7, 0.1) !important;
+    color: #e2e6ea;
+}
+
+.new-device-alert .alert-link {
+    color: #ffc107;
+}

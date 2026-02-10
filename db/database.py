@@ -35,6 +35,16 @@ def init_db():
         db.executescript(f.read())
 
 
+def migrate_db():
+    """Apply incremental schema migrations for existing databases."""
+    db = get_db()
+    # Check if scan_hosts has the is_new_device column
+    columns = [row[1] for row in db.execute('PRAGMA table_info(scan_hosts)').fetchall()]
+    if 'is_new_device' not in columns:
+        db.execute('ALTER TABLE scan_hosts ADD COLUMN is_new_device INTEGER DEFAULT 0')
+        db.commit()
+
+
 def get_standalone_db(db_path):
     """Create a standalone connection for background threads (not tied to Flask request)."""
     conn = sqlite3.connect(db_path, detect_types=sqlite3.PARSE_DECLTYPES)

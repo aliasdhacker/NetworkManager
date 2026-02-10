@@ -65,6 +65,17 @@
     </div>
 </div>
 
+{% if stats.new_devices > 0 %}
+<div class="alert alert-warning d-flex align-items-center mb-4 new-device-alert" role="alert">
+    <i class="bi bi-stars fs-4 me-3"></i>
+    <div>
+        <strong>{{ stats.new_devices }} new device{{ 's' if stats.new_devices != 1 else '' }}</strong>
+        discovered in the last scan.
+        <a href="{{ url_for('devices.list_devices') }}" class="alert-link">Review devices</a>
+    </div>
+</div>
+{% endif %}
+
 {% if subnets %}
 <div class="card mb-4">
     <div class="card-header d-flex justify-content-between align-items-center">

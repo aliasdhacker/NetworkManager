@@ -83,7 +83,9 @@ async function pollStatus() {
                 document.getElementById('progressBar').classList.remove('bg-info');
                 document.getElementById('progressBar').classList.add('bg-success');
                 document.getElementById('progressText').textContent =
-                    `Scan complete! Found ${status.total_hosts_found} hosts. Devices and IPs have been added to the registry.`;
+                    `Scan complete! Found ${status.total_hosts_found} hosts` +
+                    (status.new_devices > 0 ? ` (${status.new_devices} newly discovered)` : '') +
+                    `. Devices and IPs have been added to the registry.`;
                 loadResults();
             } else {
                 document.getElementById('progressBar').classList.remove('bg-info');
@@ -109,20 +111,37 @@ async function loadResults() {
         return;
     }
 
-    tbody.innerHTML = data.hosts.map(h => {
-        const deviceLink = h.matched_device_id
-            ? `<a href="/devices/${h.matched_device_id}" class="badge bg-success text-decoration-none"><i class="bi bi-check"></i> View</a>`
-            : '<span class="badge bg-secondary">New</span>';
+    const newCount = data.hosts.filter(h => h.is_new_device).length;
 
-        return `<tr>
+    tbody.innerHTML = data.hosts.map(h => {
+        let statusBadge;
+        if (h.is_new_device) {
+            statusBadge = `<a href="/devices/${h.matched_device_id}" class="badge bg-warning text-dark text-decoration-none new-device-badge"><i class="bi bi-stars"></i> NEW</a>`;
+        } else if (h.matched_device_id) {
+            statusBadge = `<a href="/devices/${h.matched_device_id}" class="badge bg-success text-decoration-none"><i class="bi bi-check"></i> Known</a>`;
+        } else {
+            statusBadge = '<span class="badge bg-secondary">Unknown</span>';
+        }
+
+        const rowClass = h.is_new_device ? 'class="new-device-row"' : '';
+
+        return `<tr ${rowClass}>
             <td><code class="mono">${h.ip_address}</code></td>
             <td><code class="mono">${h.mac_address || '-'}</code></td>
             <td>${h.hostname_resolved || '-'}</td>
             <td>${h.manufacturer || '-'}</td>
             <td>${h.response_ms !== null ? h.response_ms + 'ms' : '-'}</td>
-            <td>${deviceLink}</td>
+            <td>${statusBadge}</td>
         </tr>`;
     }).join('');
+
+    // Update count badge to show new device count
+    const countBadge = document.getElementById('resultCount');
+    if (newCount > 0) {
+        countBadge.innerHTML = `${data.hosts.length} <span class="badge bg-warning text-dark ms-1">${newCount} new</span>`;
+    } else {
+        countBadge.textContent = data.hosts.length;
+    }
 
     // Show "View Subnet" link
     if (currentSubnetId) {

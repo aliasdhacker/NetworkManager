@@ -94,6 +94,7 @@ def view_subnet(subnet_id):
             'assignment_id': info['id'] if info else None,
             'description': info['description'] if info else None,
             'last_seen': bool(scan_info),
+            'is_new': bool(scan_info and scan_info.get('is_new_device')),
             'response_ms': scan_info['response_ms'] if scan_info else None,
             'scan_mac': scan_info['mac_address'] if scan_info else None,
             'scan_hostname': scan_info['hostname_resolved'] if scan_info else None,
