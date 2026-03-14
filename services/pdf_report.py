@@ -40,7 +40,8 @@ class SubnetPDF(FPDF):
         self.cell(0, 10, f'Page {self.page_no()}/{{nb}}', align='C')
 
 
-def generate_subnet_pdf(subnet, assignments, allocation, scan_hosts=None):
+def generate_subnet_pdf(subnet, assignments, allocation, scan_hosts=None,
+                        include_free=False):
     """Generate a printable PDF report for a subnet.
 
     Args:
@@ -48,6 +49,8 @@ def generate_subnet_pdf(subnet, assignments, allocation, scan_hosts=None):
         assignments: List of ip_assignment rows for this subnet
         allocation: Allocation stats dict from calculate_allocation()
         scan_hosts: Optional list of scan_host rows from latest scan
+        include_free: If True, the complete IP listing includes unassigned IPs.
+                      If False (default), only assigned/alive IPs are listed.
 
     Returns:
         bytes of the PDF file
@@ -209,46 +212,57 @@ def generate_subnet_pdf(subnet, assignments, allocation, scan_hosts=None):
             pdf.ln()
             fill = not fill
 
-    # --- Full IP listing (all hosts in subnet) ---
+    # --- Full IP listing ---
     pdf.add_page()
     network = ipaddress.IPv4Network(s['cidr'], strict=False)
     assignment_map = {a['ip_address']: a for a in assignments_list}
 
+    if include_free:
+        title = f'Complete IP Address Listing ({s["cidr"]})'
+    else:
+        title = f'Assigned / Active IP Addresses ({s["cidr"]})'
+
     pdf.set_font('Helvetica', 'B', 10)
-    pdf.cell(0, 6, f'Complete IP Address Listing ({s["cidr"]})',
-             new_x='LMARGIN', new_y='NEXT')
+    pdf.cell(0, 6, title, new_x='LMARGIN', new_y='NEXT')
+    if not include_free:
+        pdf.set_font('Helvetica', 'I', 7)
+        pdf.set_text_color(120, 120, 120)
+        pdf.cell(0, 4, 'Showing only assigned or scan-detected IPs. '
+                        'Export with "All IPs" to include empty rows.',
+                 new_x='LMARGIN', new_y='NEXT')
+        pdf.set_text_color(0, 0, 0)
     pdf.ln(2)
 
     full_cols = [35, 50, 45, 20, 20]
     full_headers = ['IP Address', 'Hostname', 'MAC Address', 'Status', 'Alive']
 
-    pdf.set_font('Helvetica', 'B', 8)
-    pdf.set_fill_color(60, 60, 60)
-    pdf.set_text_color(255, 255, 255)
-    for w, h in zip(full_cols, full_headers):
-        pdf.cell(w, 6, h, border=1, fill=True)
-    pdf.ln()
-    pdf.set_text_color(0, 0, 0)
+    def _draw_full_table_header():
+        pdf.set_font('Helvetica', 'B', 8)
+        pdf.set_fill_color(60, 60, 60)
+        pdf.set_text_color(255, 255, 255)
+        for w, h in zip(full_cols, full_headers):
+            pdf.cell(w, 6, h, border=1, fill=True)
+        pdf.ln()
+        pdf.set_text_color(0, 0, 0)
+        pdf.set_font('Courier', '', 7.5)
 
-    pdf.set_font('Courier', '', 7.5)
+    _draw_full_table_header()
+
     fill = False
     for ip in network.hosts():
         ip_str = str(ip)
 
-        if pdf.get_y() > pdf.h - 25:
-            pdf.add_page()
-            pdf.set_font('Helvetica', 'B', 8)
-            pdf.set_fill_color(60, 60, 60)
-            pdf.set_text_color(255, 255, 255)
-            for w, h in zip(full_cols, full_headers):
-                pdf.cell(w, 6, h, border=1, fill=True)
-            pdf.ln()
-            pdf.set_text_color(0, 0, 0)
-            pdf.set_font('Courier', '', 7.5)
-            fill = False
-
         info = assignment_map.get(ip_str)
         scan_info = scan_map.get(ip_str)
+
+        # Skip unassigned/unseen IPs when not including free
+        if not include_free and not info and not scan_info:
+            continue
+
+        if pdf.get_y() > pdf.h - 25:
+            pdf.add_page()
+            _draw_full_table_header()
+            fill = False
 
         hostname = ''
         mac = ''

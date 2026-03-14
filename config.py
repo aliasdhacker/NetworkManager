@@ -21,6 +21,10 @@ class Config:
     SCAN_PING_TIMEOUT_MS = int(os.environ.get('SCAN_PING_TIMEOUT_MS', '1000'))
     SCAN_PING_COUNT = int(os.environ.get('SCAN_PING_COUNT', '1'))
 
+    # Server settings
+    HOST = os.environ.get('HOST', '0.0.0.0')
+    PORT = int(os.environ.get('PORT', '5000'))
+
     # UI settings
     DEVICES_PER_PAGE = 50
 

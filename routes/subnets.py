@@ -237,7 +237,11 @@ def export_pdf(subnet_id):
         alloc = calculate_allocation(subnet['cidr'], assignments)
         scan_hosts = models.get_latest_scan_hosts_for_subnet(subnet_id)
 
-        pdf_bytes = bytes(generate_subnet_pdf(subnet, assignments, alloc, scan_hosts))
+        include_free = request.args.get('include_free', '0') == '1'
+        pdf_bytes = bytes(generate_subnet_pdf(
+            subnet, assignments, alloc, scan_hosts,
+            include_free=include_free,
+        ))
 
         safe_name = subnet['name'].replace(' ', '_').replace('/', '-')
         filename = f'{safe_name}_{subnet["cidr"].replace("/", "-")}.pdf'

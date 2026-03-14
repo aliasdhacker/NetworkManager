@@ -72,6 +72,15 @@ def start_scan():
                     if device:
                         device_id = device[0]
 
+                # If no MAC match, check if a device is already linked via IP assignment
+                if device_id is None:
+                    existing_assign = conn.execute(
+                        'SELECT device_id FROM ip_assignments WHERE ip_address = ? AND is_active = 1',
+                        (host.ip,),
+                    ).fetchone()
+                    if existing_assign and existing_assign[0]:
+                        device_id = existing_assign[0]
+
                 if device_id is None:
                     cursor = conn.execute(
                         '''INSERT INTO devices
@@ -82,7 +91,27 @@ def start_scan():
                     device_id = cursor.lastrowid
                     is_new_device = True
 
-                # --- Create IP assignment if not already assigned ---
+                # Update device with latest info from scan
+                if not is_new_device:
+                    updates = []
+                    params = []
+                    if host.mac:
+                        updates.append('mac_address = COALESCE(mac_address, ?)')
+                        params.append(host.mac)
+                    if host.manufacturer:
+                        updates.append('manufacturer = COALESCE(manufacturer, ?)')
+                        params.append(host.manufacturer)
+                    if host.hostname:
+                        updates.append('hostname = ?')
+                        params.append(host.hostname)
+                    if updates:
+                        params.append(device_id)
+                        conn.execute(
+                            f'UPDATE devices SET {", ".join(updates)} WHERE id = ?',
+                            params,
+                        )
+
+                # --- Create or update IP assignment ---
                 existing = conn.execute(
                     'SELECT id FROM ip_assignments WHERE ip_address = ? AND is_active = 1',
                     (host.ip,),
@@ -95,14 +124,13 @@ def start_scan():
                            VALUES (?, ?, ?, 'static', ?)''',
                         (host.ip, subnet_id, device_id, host.hostname),
                     )
-                elif existing and device_id:
-                    # Update existing assignment to link to this device if unlinked
+                else:
                     conn.execute(
                         '''UPDATE ip_assignments
-                           SET device_id = COALESCE(device_id, ?),
+                           SET device_id = ?, dns_hostname = ?,
                                updated_at = datetime('now')
                            WHERE id = ?''',
-                        (device_id, existing[0]),
+                        (device_id, host.hostname, existing[0]),
                     )
 
                 # --- Record in scan_hosts for history ---

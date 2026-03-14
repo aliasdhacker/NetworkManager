@@ -19,9 +19,27 @@
         </p>
     </div>
     <div>
-        <a href="{{ url_for('subnets.export_pdf', subnet_id=subnet.id) }}" class="btn btn-outline-light">
-            <i class="bi bi-file-pdf"></i> Export PDF
-        </a>
+        <div class="btn-group">
+            <a href="{{ url_for('subnets.export_pdf', subnet_id=subnet.id) }}" class="btn btn-outline-light">
+                <i class="bi bi-file-pdf"></i> Export PDF
+            </a>
+            <button type="button" class="btn btn-outline-light dropdown-toggle dropdown-toggle-split"
+                    data-bs-toggle="dropdown" aria-expanded="false">
+                <span class="visually-hidden">Options</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+                <li>
+                    <a class="dropdown-item" href="{{ url_for('subnets.export_pdf', subnet_id=subnet.id) }}">
+                        <i class="bi bi-list-check"></i> Assigned IPs only
+                    </a>
+                </li>
+                <li>
+                    <a class="dropdown-item" href="{{ url_for('subnets.export_pdf', subnet_id=subnet.id, include_free=1) }}">
+                        <i class="bi bi-list-ul"></i> All IPs (with empty rows)
+                    </a>
+                </li>
+            </ul>
+        </div>
         <a href="{{ url_for('subnets.edit_subnet', subnet_id=subnet.id) }}" class="btn btn-outline-secondary">
             <i class="bi bi-pencil"></i> Edit
         </a>
