@@ -301,7 +301,15 @@ function submitQuickAssign() {
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify(payload),
     })
-    .then(r => r.json())
+    .then(r => {
+        if (!r.ok) {
+            return r.text().then(text => {
+                try { return JSON.parse(text); }
+                catch(e) { return {error: 'Server error (' + r.status + ')'}; }
+            });
+        }
+        return r.json();
+    })
     .then(data => {
         if (data.error) {
             errDiv.textContent = data.error;

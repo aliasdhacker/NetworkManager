@@ -94,6 +94,9 @@ CREATE TABLE IF NOT EXISTS scan_hosts (
     manufacturer    TEXT,
     matched_device_id INTEGER,
     is_new_device   INTEGER DEFAULT 0,
+    open_ports      TEXT DEFAULT '',
+    discovered_services TEXT DEFAULT '',
+    device_class    TEXT,
     discovered_at   TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (scan_id) REFERENCES scan_results(id) ON DELETE CASCADE,
     FOREIGN KEY (matched_device_id) REFERENCES devices(id) ON DELETE SET NULL

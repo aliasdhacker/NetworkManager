@@ -1,3 +1,4 @@
+import json
 import threading
 
 from flask import Blueprint, render_template, request, jsonify, current_app
@@ -58,7 +59,8 @@ def start_scan():
                 )
                 conn.commit()
 
-            results = scanner.scan_subnet(subnet['cidr'], on_progress)
+            deep = scan_type == 'deep'
+            results = scanner.scan_subnet(subnet['cidr'], on_progress, deep=deep)
 
             for host in results:
                 # --- Match or create device ---
@@ -85,8 +87,9 @@ def start_scan():
                     cursor = conn.execute(
                         '''INSERT INTO devices
                            (hostname, mac_address, device_type, manufacturer)
-                           VALUES (?, ?, 'unknown', ?)''',
-                        (host.hostname, host.mac, host.manufacturer),
+                           VALUES (?, ?, ?, ?)''',
+                        (host.hostname, host.mac,
+                         host.device_class or 'unknown', host.manufacturer),
                     )
                     device_id = cursor.lastrowid
                     is_new_device = True
@@ -133,16 +136,28 @@ def start_scan():
                         (device_id, host.hostname, existing[0]),
                     )
 
+                # --- Update device_type if we inferred a device class ---
+                if host.device_class and device_id:
+                    conn.execute(
+                        '''UPDATE devices SET device_type = ?
+                           WHERE id = ? AND device_type = 'unknown' ''',
+                        (host.device_class, device_id),
+                    )
+
                 # --- Record in scan_hosts for history ---
+                ports_json = json.dumps(host.open_ports) if host.open_ports else ''
+                svc_json = json.dumps(host.discovered_services) if host.discovered_services else ''
                 conn.execute(
                     '''INSERT INTO scan_hosts
                        (scan_id, ip_address, mac_address, response_ms,
                         hostname_resolved, manufacturer, matched_device_id,
-                        is_new_device)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)''',
+                        is_new_device, open_ports, discovered_services,
+                        device_class)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''',
                     (scan_id, host.ip, host.mac, host.response_ms,
                      host.hostname, host.manufacturer, device_id,
-                     1 if is_new_device else 0),
+                     1 if is_new_device else 0, ports_json, svc_json,
+                     host.device_class),
                 )
 
             conn.execute(

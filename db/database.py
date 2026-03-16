@@ -38,11 +38,16 @@ def init_db():
 def migrate_db():
     """Apply incremental schema migrations for existing databases."""
     db = get_db()
-    # Check if scan_hosts has the is_new_device column
     columns = [row[1] for row in db.execute('PRAGMA table_info(scan_hosts)').fetchall()]
     if 'is_new_device' not in columns:
         db.execute('ALTER TABLE scan_hosts ADD COLUMN is_new_device INTEGER DEFAULT 0')
-        db.commit()
+    if 'open_ports' not in columns:
+        db.execute("ALTER TABLE scan_hosts ADD COLUMN open_ports TEXT DEFAULT ''")
+    if 'discovered_services' not in columns:
+        db.execute("ALTER TABLE scan_hosts ADD COLUMN discovered_services TEXT DEFAULT ''")
+    if 'device_class' not in columns:
+        db.execute('ALTER TABLE scan_hosts ADD COLUMN device_class TEXT')
+    db.commit()
 
 
 def get_standalone_db(db_path):

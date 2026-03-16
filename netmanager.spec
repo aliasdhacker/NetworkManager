@@ -35,6 +35,8 @@ a = Analysis(
         'services.dns_parser',
         'services.import_export',
         'services.pdf_report',
+        'services.discovery',
+        'zeroconf',
         'aiofiles',
         'aiofiles.os',
         'aiofiles.ospath',

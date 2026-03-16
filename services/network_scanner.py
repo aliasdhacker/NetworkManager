@@ -1,3 +1,4 @@
+import json
 import re
 import socket
 import subprocess
@@ -24,10 +25,13 @@ class ScanHost:
     response_ms: Optional[float] = None
     manufacturer: Optional[str] = None
     is_alive: bool = False
+    open_ports: dict = field(default_factory=dict)       # {port: service_name}
+    discovered_services: list = field(default_factory=list)  # mDNS/SSDP service types
+    device_class: Optional[str] = None                   # inferred: windows, linux, camera, etc.
 
 
 class NetworkScanner:
-    """Windows-native network scanner using ping + ARP table parsing."""
+    """Network scanner: ping, ARP, mDNS, SSDP, and TCP port probing."""
 
     def __init__(self, max_workers=50, ping_timeout_ms=1000, ping_count=1):
         self.max_workers = max_workers
@@ -125,44 +129,130 @@ class NetworkScanner:
             return None
 
     def scan_subnet(self, cidr: str,
-                    progress_callback: Optional[Callable] = None) -> list:
-        """Full scan: ping sweep -> ARP harvest -> DNS resolve -> OUI lookup.
+                    progress_callback: Optional[Callable] = None,
+                    deep: bool = False) -> list:
+        """Full scan: ping sweep -> ARP harvest -> DNS/OUI -> discovery.
 
-        Progress is reported across all phases:
-          - Phase 1 (ping sweep): 0-70% of total
-          - Phase 2 (ARP + DNS + OUI): 70-100% of total
+        Progress phases:
+          Quick scan:  ping 0-70%, ARP 70-75%, DNS/OUI 75-100%
+          Deep scan:   ping 0-45%, ARP 45-50%, mDNS+SSDP 50-60%,
+                       port probe 60-85%, DNS/OUI 85-100%
 
-        Returns list of ScanHost for all alive hosts.
+        Returns list of ScanHost for all alive hosts (plus any
+        hosts found only via mDNS/SSDP in deep mode).
         """
         network = ipaddress.IPv4Network(cidr, strict=False)
-        total_hosts = sum(1 for _ in network.hosts())
+        subnet_ips = set(str(ip) for ip in network.hosts())
 
-        # Phase 1: Ping sweep (0-70%)
+        # --- Phase 1: Ping sweep ---
+        ping_end = 45 if deep else 70
+
         def ping_progress(completed, total):
             if progress_callback:
-                # Scale ping progress to 0-70% of overall
-                scaled = int(completed / total * 70) if total > 0 else 0
+                scaled = int(completed / total * ping_end) if total > 0 else 0
                 progress_callback(scaled, 100)
 
         ping_results = self.ping_sweep(cidr, ping_progress)
 
-        # Phase 2: ARP harvest (quick, bump to 75%)
+        # --- Phase 2: ARP harvest ---
+        arp_pct = 50 if deep else 75
         if progress_callback:
-            progress_callback(72, 100)
+            progress_callback(arp_pct - 3, 100)
         arp_map = self.harvest_arp_table()
 
         if progress_callback:
-            progress_callback(75, 100)
+            progress_callback(arp_pct, 100)
 
-        # Phase 3: DNS resolve + OUI lookup (75-100%)
-        alive_hosts = [(ip, ms) for ip, is_alive, ms in ping_results if is_alive]
-        alive_count = len(alive_hosts)
+        # Build alive set
+        alive_map = {}  # ip -> response_ms
+        for ip, is_alive, ms in ping_results:
+            if is_alive:
+                alive_map[ip] = ms
+
+        # --- Phase 3 (deep only): mDNS + SSDP discovery ---
+        mdns_svc_by_ip = {}   # {ip: [service_type, ...]}
+        mdns_names = {}        # {ip: friendly_name}
+        ssdp_by_ip = {}        # {ip: SSDPDevice}
+        port_scan_results = {} # {ip: {port: service_name}}
+
+        if deep:
+            if progress_callback:
+                progress_callback(51, 100)
+
+            from services.discovery import (
+                mdns_discover, mdns_services_by_ip, mdns_names_by_ip,
+                ssdp_discover, tcp_probe_sweep, classify_device,
+            )
+
+            # Run mDNS and SSDP concurrently using threads
+            mdns_services = []
+            ssdp_devices = []
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
+                mdns_future = executor.submit(mdns_discover, 4.0)
+                ssdp_future = executor.submit(ssdp_discover, 3.0)
+                mdns_services = mdns_future.result()
+                ssdp_devices = ssdp_future.result()
+
+            mdns_svc_by_ip = mdns_services_by_ip(mdns_services)
+            mdns_names = mdns_names_by_ip(mdns_services)
+
+            for dev in ssdp_devices:
+                ssdp_by_ip[dev.ip] = dev
+
+            # Add mDNS/SSDP-discovered IPs that are in this subnet but didn't respond to ping
+            for ip in list(mdns_svc_by_ip.keys()) + list(ssdp_by_ip.keys()):
+                if ip in subnet_ips and ip not in alive_map:
+                    alive_map[ip] = None  # no ping response, but discovered
+
+            if progress_callback:
+                progress_callback(60, 100)
+
+            # --- Phase 4 (deep only): TCP port probe ---
+            alive_ips = list(alive_map.keys())
+
+            def port_progress(completed, total):
+                if progress_callback:
+                    scaled = 60 + int(completed / total * 25) if total > 0 else 60
+                    progress_callback(scaled, 100)
+
+            port_scan_results = tcp_probe_sweep(
+                alive_ips, max_workers=min(30, self.max_workers),
+                timeout=0.5, progress_callback=port_progress,
+            )
+
+            if progress_callback:
+                progress_callback(85, 100)
+
+        # --- Final phase: DNS resolve + OUI lookup ---
+        dns_start = 85 if deep else 75
+        alive_items = list(alive_map.items())
+        alive_count = len(alive_items)
 
         results = []
-        for i, (ip, response_ms) in enumerate(alive_hosts):
+        for i, (ip, response_ms) in enumerate(alive_items):
             mac = arp_map.get(ip)
             hostname = self.resolve_hostname(ip)
             manufacturer = self.lookup_manufacturer(mac) if mac else None
+
+            # Use mDNS name as fallback hostname
+            if not hostname and ip in mdns_names:
+                hostname = mdns_names[ip]
+
+            open_ports = port_scan_results.get(ip, {})
+
+            # Collect discovered services
+            services = list(mdns_svc_by_ip.get(ip, []))
+            if ip in ssdp_by_ip:
+                ssdp = ssdp_by_ip[ip]
+                ssdp_label = f'ssdp:{ssdp.server}' if ssdp.server else 'ssdp'
+                services.append(ssdp_label)
+
+            # Infer device class from ports
+            device_class = None
+            if deep and open_ports:
+                from services.discovery import classify_device
+                device_class = classify_device(open_ports)
 
             results.append(ScanHost(
                 ip=ip,
@@ -170,12 +260,14 @@ class NetworkScanner:
                 hostname=hostname,
                 response_ms=response_ms,
                 manufacturer=manufacturer,
-                is_alive=True,
+                is_alive=response_ms is not None,
+                open_ports=open_ports,
+                discovered_services=services,
+                device_class=device_class,
             ))
 
             if progress_callback and alive_count > 0 and (i + 1) % 3 == 0:
-                # Scale DNS/OUI progress to 75-100%
-                scaled = 75 + int((i + 1) / alive_count * 25)
+                scaled = dns_start + int((i + 1) / alive_count * (100 - dns_start))
                 progress_callback(scaled, 100)
 
         if progress_callback:
